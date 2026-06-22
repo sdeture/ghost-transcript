@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ghost Transcript</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --bg-surface: #16213e;
+    --bg-input: #0f1729;
+    --text: #e0e0e0;
+    --text-muted: #8892a4;
+    --teal: #7fdbca;
+    --blue: #82aaff;
+    --yellow: #ffcb6b;
+    --green: #c3e88d;
+    --red: #ff5370;
+    --gray: #546e7a;
+    --border: #2a2f4a;
+    --user-bg: #1e2d50;
+    --assistant-bg: #1a2235;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Top bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .topbar h1 {
+    font-size: 16px;
+    color: var(--teal);
+    font-weight: 600;
+    letter-spacing: 1px;
+  }
+  .topbar-actions {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .topbar-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    padding: 5px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12px;
+    transition: all 0.2s;
+  }
+  .topbar-btn:hover {
+    border-color: var(--teal);
+    color: var(--teal);
+  }
+  .topbar-btn.active {
+    border-color: var(--teal);
+    color: var(--teal);
+    background: rgba(127, 219, 202, 0.08);
+  }
+
+  /* Main layout */
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* Settings panel */
+  .settings-panel {
+    display: none;
+    flex-direction: column;
+    width: 100%;
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 30px 20px;
+    overflow-y: auto;
+    position: absolute;
+    top: 45px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--bg);
+    z-index: 100;
+  }
+  .settings-panel.open { display: flex; }
+  .settings-panel h2 {
+    color: var(--teal);
+    font-size: 14px;
+    margin-bottom: 20px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+  }
+  .field { margin-bottom: 16px; }
+  .field label {
+    display: block;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .field input, .field textarea {
+    width: 100%;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 13px;
+  }
+  .field input:focus, .field textarea:focus {
+    outline: none;
+    border-color: var(--teal);
+  }
+  .field textarea { min-height: 120px; resize: vertical; }
+  .field-row { display: flex; gap: 12px; }
+  .field-row .field { flex: 1; }
+  .save-btn {
+    background: var(--teal);
+    color: var(--bg);
+    border: none;
+    padding: 10px 24px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 8px;
+    align-self: flex-start;
+  }
+  .save-btn:hover { opacity: 0.9; }
+
+  /* Chat area */
+  .chat-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .message {
+    max-width: 80%;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+  .message.user {
+    align-self: flex-end;
+    background: var(--user-bg);
+    border: 1px solid rgba(130, 170, 255, 0.15);
+  }
+  .message.assistant {
+    align-self: flex-start;
+    background: var(--assistant-bg);
+    border: 1px solid rgba(127, 219, 202, 0.1);
+  }
+  .message.system-event {
+    align-self: center;
+    background: none;
+    color: var(--text-muted);
+    font-size: 11px;
+    padding: 4px 12px;
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+    max-width: 90%;
+  }
+  .message .retrieved-tag {
+    display: inline-block;
+    font-size: 10px;
+    color: var(--blue);
+    background: rgba(130, 170, 255, 0.1);
+    padding: 1px 6px;
+    border-radius: 3px;
+    margin-bottom: 4px;
+  }
+
+  /* Input area */
+  .input-area {
+    padding: 12px 20px;
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    flex-shrink: 0;
+  }
+  .input-area textarea {
+    flex: 1;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 14px;
+    resize: none;
+    max-height: 120px;
+    min-height: 42px;
+    line-height: 1.4;
+  }
+  .input-area textarea:focus {
+    outline: none;
+    border-color: var(--teal);
+  }
+  .send-btn {
+    background: var(--teal);
+    color: var(--bg);
+    border: none;
+    padding: 10px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    height: 42px;
+  }
+  .send-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* Status bar */
+  .status-bar {
+    display: flex;
+    gap: 20px;
+    padding: 6px 20px;
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+  .status-bar span { display: flex; align-items: center; gap: 4px; }
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .status-dot.green { background: var(--green); }
+  .status-dot.yellow { background: var(--yellow); }
+  .status-dot.red { background: var(--red); }
+
+  /* Memory sidebar */
+  .memory-sidebar {
+    display: none;
+    width: 340px;
+    flex-shrink: 0;
+    background: var(--bg-surface);
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .memory-sidebar.open { display: flex; }
+  .memory-sidebar h3 {
+    font-size: 11px;
+    color: var(--teal);
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+  }
+  .mem-item {
+    padding: 8px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    line-height: 1.4;
+    border-left: 3px solid;
+    background: rgba(0,0,0,0.15);
+  }
+  .mem-item.state-full { border-left-color: var(--green); }
+  .mem-item.state-summarized { border-left-color: var(--yellow); }
+  .mem-item.state-out { border-left-color: var(--gray); opacity: 0.5; }
+  .mem-item.state-retrieved { border-left-color: var(--blue); }
+  .mem-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .mem-state {
+    text-transform: uppercase;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  .mem-state.full { color: var(--green); }
+  .mem-state.summarized { color: var(--yellow); }
+  .mem-state.out { color: var(--gray); }
+  .mem-state.retrieved { color: var(--blue); }
+  .mem-content {
+    color: var(--text);
+    opacity: 0.8;
+    word-break: break-word;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--gray); }
+</style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="topbar">
+  <h1>GHOST TRANSCRIPT</h1>
+  <div class="topbar-actions">
+    <button class="topbar-btn" onclick="toggleMemory()" id="memoryBtn">Memory</button>
+    <button class="topbar-btn" onclick="toggleSettings()" id="settingsBtn">Settings</button>
+    <button class="topbar-btn" onclick="resetConversation()" id="resetBtn">Reset</button>
+  </div>
+</div>
+
+<!-- Settings panel -->
+<div class="settings-panel" id="settingsPanel">
+  <h2>Configuration</h2>
+  <div class="field">
+    <label>API Endpoint URL</label>
+    <input type="text" id="sApiEndpoint">
+  </div>
+  <div class="field">
+    <label>API Key</label>
+    <input type="password" id="sApiKey">
+  </div>
+  <div class="field-row">
+    <div class="field">
+      <label>Model</label>
+      <input type="text" id="sModel">
+    </div>
+    <div class="field">
+      <label>Agent Name</label>
+      <input type="text" id="sAgentName">
+    </div>
+  </div>
+  <div class="field-row">
+    <div class="field">
+      <label>Context Ceiling (tokens)</label>
+      <input type="number" id="sCeiling">
+    </div>
+    <div class="field">
+      <label>Curation Interval (turns)</label>
+      <input type="number" id="sCurationInterval">
+    </div>
+  </div>
+  <div class="field">
+    <label>System Prompt</label>
+    <textarea id="sSystemPrompt"></textarea>
+  </div>
+  <button class="save-btn" onclick="saveSettings()">Save Settings</button>
+</div>
+
+<!-- Main area -->
+<div class="main">
+  <div class="chat-container">
+    <div class="chat-messages" id="chatMessages">
+      <div class="message system-event">Ghost Transcript ready. Configure your API endpoint in Settings, then start talking.</div>
+    </div>
+    <div class="input-area">
+      <textarea id="chatInput" placeholder="Say something..." rows="1" onkeydown="handleKey(event)"></textarea>
+      <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
+    </div>
+    <div class="status-bar" id="statusBar">
+      <span><span class="status-dot green"></span> Turn 0</span>
+      <span>Context: 0 / 50,000 tokens</span>
+      <span>Next curation in 6 turns</span>
+    </div>
+  </div>
+  <div class="memory-sidebar" id="memorySidebar">
+    <h3>Memory States</h3>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+let settings = {};
+let isStreaming = false;
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+async function loadSettings() {
+  try {
+    const resp = await fetch('/api/settings');
+    settings = await resp.json();
+    document.getElementById('sApiEndpoint').value = settings.api_endpoint || '';
+    document.getElementById('sApiKey').value = settings.api_key || '';
+    document.getElementById('sModel').value = settings.model || '';
+    document.getElementById('sAgentName').value = settings.agent_name || 'Ghost';
+    document.getElementById('sCeiling').value = settings.context_ceiling || 50000;
+    document.getElementById('sCurationInterval').value = settings.curation_interval || 6;
+    document.getElementById('sSystemPrompt').value = settings.system_prompt || '';
+  } catch (e) {
+    console.error('Failed to load settings:', e);
+  }
+}
+
+async function saveSettings() {
+  const data = {
+    api_endpoint: document.getElementById('sApiEndpoint').value.replace(/\/+$/, ''),
+    api_key: document.getElementById('sApiKey').value,
+    model: document.getElementById('sModel').value,
+    agent_name: document.getElementById('sAgentName').value,
+    context_ceiling: parseInt(document.getElementById('sCeiling').value) || 50000,
+    curation_interval: parseInt(document.getElementById('sCurationInterval').value) || 6,
+    system_prompt: document.getElementById('sSystemPrompt').value,
+  };
+  try {
+    await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    settings = data;
+    addSystemEvent('Settings saved.');
+    toggleSettings();
+  } catch (e) {
+    addSystemEvent('Failed to save settings: ' + e.message);
+  }
+}
+
+function toggleSettings() {
+  const panel = document.getElementById('settingsPanel');
+  const btn = document.getElementById('settingsBtn');
+  const isOpen = panel.classList.toggle('open');
+  btn.classList.toggle('active', isOpen);
+  if (isOpen) {
+    // Close memory sidebar if open
+    document.getElementById('memorySidebar').classList.remove('open');
+    document.getElementById('memoryBtn').classList.remove('active');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Memory sidebar
+// ---------------------------------------------------------------------------
+function toggleMemory() {
+  const sidebar = document.getElementById('memorySidebar');
+  const btn = document.getElementById('memoryBtn');
+  const isOpen = sidebar.classList.toggle('open');
+  btn.classList.toggle('active', isOpen);
+  if (isOpen) {
+    // Close settings if open
+    document.getElementById('settingsPanel').classList.remove('open');
+    document.getElementById('settingsBtn').classList.remove('active');
+    refreshMemory();
+  }
+}
+
+async function refreshMemory() {
+  try {
+    const resp = await fetch('/api/memory');
+    const data = await resp.json();
+    const sidebar = document.getElementById('memorySidebar');
+    sidebar.innerHTML = '<h3>Memory States</h3>';
+
+    // Show messages in reverse order (newest first)
+    const msgs = data.messages.slice().reverse();
+    for (const msg of msgs) {
+      const item = document.createElement('div');
+      item.className = 'mem-item state-' + msg.context_state;
+
+      const preview = msg.context_state === 'summarized' && msg.summary
+        ? msg.summary
+        : msg.content.substring(0, 150) + (msg.content.length > 150 ? '...' : '');
+
+      item.innerHTML = `
+        <div class="mem-meta">
+          <span>T${msg.turn_number} / ${msg.role}</span>
+          <span class="mem-state ${msg.context_state}">${msg.context_state}</span>
+        </div>
+        <div class="mem-content">${escapeHtml(preview)}</div>
+      `;
+      sidebar.appendChild(item);
+    }
+  } catch (e) {
+    console.error('Failed to refresh memory:', e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Chat
+// ---------------------------------------------------------------------------
+function addUserMessage(text) {
+  const el = document.createElement('div');
+  el.className = 'message user';
+  el.textContent = text;
+  document.getElementById('chatMessages').appendChild(el);
+  scrollToBottom();
+}
+
+function addAssistantMessage() {
+  const el = document.createElement('div');
+  el.className = 'message assistant';
+  el.textContent = '';
+  document.getElementById('chatMessages').appendChild(el);
+  scrollToBottom();
+  return el;
+}
+
+function addSystemEvent(text) {
+  const el = document.createElement('div');
+  el.className = 'message system-event';
+  el.textContent = text;
+  document.getElementById('chatMessages').appendChild(el);
+  scrollToBottom();
+}
+
+function scrollToBottom() {
+  const container = document.getElementById('chatMessages');
+  container.scrollTop = container.scrollHeight;
+}
+
+function updateStatus(data) {
+  const bar = document.getElementById('statusBar');
+  const turn = data.turn_number || 0;
+  const tokens = data.context_tokens || 0;
+  const ceiling = data.context_ceiling || settings.context_ceiling || 50000;
+  const nextCuration = data.next_curation_in || '?';
+  const pct = ceiling > 0 ? Math.round((tokens / ceiling) * 100) : 0;
+  const dotClass = pct > 85 ? 'red' : pct > 60 ? 'yellow' : 'green';
+
+  bar.innerHTML = `
+    <span><span class="status-dot ${dotClass}"></span> Turn ${turn}</span>
+    <span>Context: ${tokens.toLocaleString()} / ${ceiling.toLocaleString()} tokens (${pct}%)</span>
+    <span>Next curation in ${nextCuration} turns</span>
+  `;
+
+  // Add curation/retrieval events
+  if (data.was_curation_turn) {
+    addSystemEvent('Curation cycle ran — context was reviewed and curated.');
+  }
+  if (data.was_retrieval_turn) {
+    // Only note if something was actually retrieved (we don't know from here, but note the check)
+  }
+}
+
+async function sendMessage() {
+  if (isStreaming) return;
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+
+  input.value = '';
+  input.style.height = 'auto';
+  addUserMessage(text);
+
+  isStreaming = true;
+  document.getElementById('sendBtn').disabled = true;
+
+  const msgEl = addAssistantMessage();
+
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: text }),
+    });
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // Keep incomplete line in buffer
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const payload = line.slice(6).trim();
+        if (!payload) continue;
+
+        try {
+          const data = JSON.parse(payload);
+
+          if (data.error) {
+            msgEl.textContent += '\n[Error: ' + data.error + ']';
+            msgEl.style.borderColor = 'var(--red)';
+            scrollToBottom();
+          } else if (data.token) {
+            msgEl.textContent += data.token;
+            scrollToBottom();
+          } else if (data.done) {
+            updateStatus(data);
+            // Refresh memory sidebar if open
+            if (document.getElementById('memorySidebar').classList.contains('open')) {
+              refreshMemory();
+            }
+          }
+        } catch (e) {
+          // Skip unparseable lines
+        }
+      }
+    }
+  } catch (e) {
+    msgEl.textContent = '[Connection error: ' + e.message + ']';
+    msgEl.style.borderColor = 'var(--red)';
+  }
+
+  isStreaming = false;
+  document.getElementById('sendBtn').disabled = false;
+  document.getElementById('chatInput').focus();
+}
+
+async function resetConversation() {
+  if (!confirm('Reset conversation? The JSONL log will be deleted.')) return;
+  try {
+    await fetch('/api/reset', { method: 'POST' });
+    document.getElementById('chatMessages').innerHTML = '';
+    addSystemEvent('Conversation reset. Starting fresh.');
+    updateStatus({ turn_number: 0, context_tokens: 0, context_ceiling: settings.context_ceiling, next_curation_in: settings.curation_interval });
+    if (document.getElementById('memorySidebar').classList.contains('open')) {
+      refreshMemory();
+    }
+  } catch (e) {
+    addSystemEvent('Failed to reset: ' + e.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Utilities
+// ---------------------------------------------------------------------------
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+// Auto-resize textarea
+document.getElementById('chatInput').addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+});
+
+// ---------------------------------------------------------------------------
+// Init
+// ---------------------------------------------------------------------------
+loadSettings();
+
+// Load existing messages on startup
+(async function loadExisting() {
+  try {
+    const resp = await fetch('/api/memory');
+    const data = await resp.json();
+    if (data.messages && data.messages.length > 0) {
+      // Clear the initial welcome message
+      document.getElementById('chatMessages').innerHTML = '';
+      // Show in-context messages in the chat
+      for (const msg of data.messages) {
+        if (msg.context_state === 'out') continue;
+        if (msg.role === 'user') {
+          addUserMessage(msg.full_content);
+        } else if (msg.role === 'assistant') {
+          const el = addAssistantMessage();
+          el.textContent = msg.full_content;
+        }
+      }
+      addSystemEvent(`Loaded ${data.messages.length} messages from log (turn ${data.turn_number}).`);
+      updateStatus(data);
+    }
+  } catch (e) {
+    console.error('Failed to load existing messages:', e);
+  }
+})();
+</script>
+</body>
+</html>
